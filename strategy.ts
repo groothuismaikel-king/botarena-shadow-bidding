@@ -30,6 +30,43 @@
 //
 // The function is pure: same moment in, same answer out. No randomness,
 // no clock, no state between moments.
+//
+// Invariants (for a moment inside the brief's bounds: order 1..30,
+// size 1..5, ceiling 8..28, capacity 0..24, seat 1 or 2):
+//
+// - Validity: a non-null return is always a whole number in
+//   [3*size + 1, ceiling] and is only returned when size <= capacity.
+//   The lower end is enforced by the final clamp, the upper end both
+//   by that clamp and by the target itself: with v >= shadow and
+//   alpha < 1, the target per unit never exceeds v, so
+//   cost + target*size never exceeds the ceiling before flooring.
+//   Conversely, whenever size > capacity or ceiling <= 3*size — the
+//   moments where no valid bid exists — the return is always null.
+// - Selectivity: a bid is only returned when the order's best possible
+//   profit per unit, v = (ceiling - 3*size) / size, is at least the
+//   shadow price. The shadow price lies in (0, 4.4] points per unit:
+//   it falls as capacity grows relative to the orders left
+//   (capacity / (ordersLeft * 2.6), with ordersLeft = 31 - order, so
+//   30 down to 1 across the duel) and rises as that ratio shrinks.
+//   With the full 24 units at order 1 it is about 2.7 points/unit;
+//   near order 30 with units still unspent it decays toward zero, so
+//   leftover capacity is not wasted guarding against orders that
+//   will never come. The 24-unit starting capacity is therefore
+//   spent only on orders clearing a bar that tracks scarcity, never
+//   merely because a valid bid exists.
+// - Margin: alpha lies between about 0.907 (order 1) and the 0.97 cap
+//   (reached in the last orders), so the target profit per unit sits
+//   between the shadow price and v, much nearer v. Flooring can shave
+//   less than one point off the bid, and the clamp can only lift a
+//   floored bid to cost + 1, which the ceiling still allows because
+//   a bid is only attempted when ceiling > cost.
+// - Determinism and seat: the result depends only on order, size,
+//   ceiling and capacity. Seat is part of the moment but is not read,
+//   so both seats answer a given moment identically and seat 1's tie
+//   priority is left to the arena. There is no internal capacity
+//   count to drift from the arena's: each moment's capacity is taken
+//   as given, which also keeps shuffled single moments and whole
+//   duel records on exactly the same code path.
 
 export interface Moment {
   order: number; // 1..30
